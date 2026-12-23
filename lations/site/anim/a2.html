@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lations — встраивание интеграций</title>
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@400;500&family=Onest:wght@500&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+  body{display:block}
+  canvas{display:block;width:100vw;aspect-ratio:1160/735;height:auto}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Монета из символов с плашками интеграций: WooCommerce, OpenCart, Telegram-бот, WHMCS, Tilda, API"></canvas>
+<script>
+const ART = ["....................................................................................", "....................................................................................", "....................................................................................", "....................................................................................", "....................................................................................", "..................................::::::::::::::::..................................", "..............................:::%%%@@@@@@@@@@@@%%%:::..............................", "...........................:::%%@@@@@@@@@@@@@@@@@@@@%%:::...........................", ".........................::%%@@@@@................@@@@@%%::.........................", "........................::%@@@@....***.....::.***....@@@@%::........................", "......................::%%@@@...**.............:..**...@@@%%::......................", ".....................::%@@@@..**.:.===.......:......**..@@@@%::.....................", ".....................:%@@@@..*...===...............:..*..@@%%#:.....................", "....................::%@@@..*:..==..:.:.......:.:....:.*..%%%#*:....................", "....................:%@@@...*..==...............:..:..:*...%%%#*....................", "...................::%@@@..*......::.............:......*..%%%#*+...................", "...................::%@@@..*............................*..%%%#=+...................", "....................:%@@@...*........:..............:..*...%%%**=+..................", "....................::%@@@..*.:......:.................*..%##**=+-..................", ".....................:%@@@@..*.....:..:......::..:..:.*..####*=*=+..................", ".....................::%@@@@..**............:.......*+..####***=+-..................", "......................::%%@@@...**..........:.....*+...###**==*+-+..................", "........................:+%@@@@....***........**+....####*+=*==++...................", ".........................:=%%@%%%%................#####****==+--....................", "...........................=+-##%%%%%%%%%%%#########****==*+=-+.....................", "............................-=-+=###%%%%%#######*****==**==++-......................", "..............................=:==**=**+**++**==**==**==++--........................", "................................:=-++=**=**==**==++==++--+..........................", "...................................-++-++=++==++--++--+.............................", ".........................................+-++--++...................................", "....................................................................................", "....................................................................................", "....................................................................................", "...................................................................................."];
+const RAMP = " .:-=+*#%@";
+// Bitcoin, Ethereum, Tether, Litecoin, Solana, Dogecoin
+const COINS = ["₿", "Ξ", "₮", "Ł", "◎", "Ð"];
+const ROWS = ART.length, COLS = ART[0].length;
+const lvl = ch => ch === "." ? 0 : Math.max(0, RAMP.indexOf(ch));
+
+// head: ellipse around the face; tail: everything else that is drawn
+const HC = {r: 20, c: 40}, HR = {r: 60, c: 120};
+const EYES = new Set([]);
+const cells = [];
+for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+  const L = lvl(ART[r][c]);
+  const dr = (r - HC.r) / HR.r, dc = (c - HC.c) / HR.c;
+  const inHead = dr * dr + dc * dc <= 1;
+  // distance along the trail direction (down-right), in "row" units
+  const along = (r - HC.r) + (c - HC.c) * 0.55;
+  if (L > 0 || inHead) cells.push({r, c, L, inHead, along, eye: EYES.has(r + "," + c)});
+}
+const tailSources = cells.filter(x => !x.inHead && x.L > 0 && x.L <= 4 && x.along > 14);
+
+
+// --- a few payment addresses woven into the trail (random, real formats, not real wallets) ---
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const B32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+const HEX = "0123456789abcdef";
+const rnd = (set, n) => Array.from({length: n}, () => set[(Math.random() * set.length) | 0]).join("");
+const FORMATS = [() => "bc1q" + rnd(B32, 38), () => "0x" + rnd(HEX, 40), () => "T" + rnd(B58, 33),
+                 () => rnd(B58, 44), () => "ltc1q" + rnd(B32, 38), () => "UQ" + rnd(B58, 46)];
+let fi = 0;
+const nextAddr = () => FORMATS[(fi++ + ((Math.random() * 2) | 0)) % FORMATS.length]();
+// windows (row, firstCol, length) inside the trail where an address slides through
+// integration chips drawn with the same monospace grid: [label, top row, centre col]
+const LN = {"WooCommerce": 12, "OpenCart": 8, "Telegram bot": 10, "Tilda": 4, "WHMCS": 7, "API": 3};   // label width in cells (Onest 20px)
+const CHIPS = [["WooCommerce", 3, 29], ["OpenCart", 15, 17], ["Telegram bot", 11, 64], ["Tilda", 10, 45], ["WHMCS", 19, 40], ["API", 24, 53]];
+// each chip is "grown" out of the coin: the symbols in its window morph into the chip,
+// sweeping from the side that faces the coin centre outwards.
+const COIN_C = {r: 16, c: 41.5};
+const MORPH = "%#*+=-:";
+let T0 = null;                                        // animation start (reset on click)
+const CHIPDATA = CHIPS.map(([label, top, cc], i) => {
+  const w = LN[label] + 4, left = cc - Math.floor(w / 2);
+  const final = new Map();                            // "r,c" -> [glyph, alpha] or null (empty margin)
+  for (let r = top; r <= top + 2; r++) for (let c = left - 1; c <= left + w; c++) final.set(r + "," + c, null);
+  for (let k = 1; k < w - 1; k++) { final.set(top + "," + (left + k), ["-", .7]); final.set((top + 2) + "," + (left + k), ["-", .7]); }
+  final.set((top + 1) + "," + left, ["(", .85]); final.set((top + 1) + "," + (left + w - 1), [")", .85]);
+  for (let k = 0; k < LN[label]; k++) final.set((top + 1) + "," + (left + 2 + k), [" ", 1, "L"]);
+  const mr = top + 1, mc = left + w / 2;
+  let vx = mc - COIN_C.c, vy = (mr - COIN_C.r) * 2; const L = Math.hypot(vx, vy) || 1; vx /= L; vy /= L;
+  let lo = Infinity, hi = -Infinity; const proj = new Map();
+  for (const key of final.keys()) {
+    const [r, c] = key.split(",").map(Number);
+    const p = (c - mc) * vx + (r - mr) * 2 * vy; proj.set(key, p); lo = Math.min(lo, p); hi = Math.max(hi, p);
+  }
+  const order = new Map(); for (const [k, p] of proj) order.set(k, (p - lo) / ((hi - lo) || 1));
+  return {final, order, delay: 0.4 + i * 0.65};
+});
+const CELLCHIP = new Map(); CHIPDATA.forEach((d, i) => d.final.forEach((_, k) => CELLCHIP.set(k, i)));
+const SWEEP = 0.7, TRANS = 0.28;
+// 0 = still the coin, 1 = morphing, 2 = final chip cell
+function cellPhase(i, key, t) {
+  if (reduce) return 2;
+  const d = CHIPDATA[i], tau = t - d.delay - d.order.get(key) * SWEEP;
+  return tau < 0 ? 0 : tau < TRANS ? 1 : 2;
+}
+document.addEventListener("click", () => { T0 = null; });
+const SLOTS = [].map(([r,c,n], i) => ({
+  r, c, n, head: true, text: nextAddr(), pos: (i * 7) % 30 - 6, speed: 3.5 + (i % 3)}));
+const SLOTMAP = new Map();
+SLOTS.forEach((s, si) => { for (let k = 0; k < s.n; k++) SLOTMAP.set((s.r) + "," + (s.c + k), [si, k]); });
+
+// centre phrase: Onest Medium, 42px at native size (1 cell = 14px)
+const PHRASE = "Integrates with", PH_R = 16, PH_C = 41.5;
+const PHCLEAR = new Set(); for (let r = 15; r <= 16; r++) for (let c = 29; c <= 54; c++) PHCLEAR.add(r + "," + c);
+function drawPhrase() {
+  const fs = 42;
+  ctx.save();
+  ctx.font = `500 ${fs}px Onest, system-ui, sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#1A21EE";
+  ctx.fillText(PHRASE, ox + PH_C * cw, oy + PH_R * ch + fs * 0.35);
+  ctx.restore();
+}
+// calm background: sparse dots and symbols on the same grid, kept away from the coin
+const FW = 1160, FH = 735, CELL = 13;
+const FOX = FW / 2 - 41.5 * CELL, FOY = FH / 2 - 16.5 * CELL * 2;
+function hh(r, c, s) {
+  let h = (Math.imul(r, 374761393) + Math.imul(c, 668265263) + Math.imul(s, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296;
+}
+const BG = (() => {
+  const busy = new Set();
+  const mark = (r, c) => { for (let dr = -1; dr <= 1; dr++) for (let dc = -2; dc <= 2; dc++) busy.add((r + dr) + "," + (c + dc)); };
+  ART.forEach((row, r) => {
+    let a = -1, b = -1;
+    for (let c = 0; c < row.length; c++) if (row[c] !== ".") { if (a < 0) a = c; b = c; }
+    if (a >= 0) for (let c = a; c <= b; c++) mark(r, c);
+  });
+  CHIPS.forEach(([label, top, cc]) => { const w = LN[label] + 4, left = cc - Math.floor(w / 2);
+    for (let r = top; r <= top + 2; r++) for (let c = left - 1; c <= left + w; c++) mark(r, c); });
+  const out = [], GL = [".", ".", ".", ".", "·", "·", ":", "+", "×", "-"];
+  const r0 = Math.floor(-FOY / (CELL * 2)), r1 = Math.ceil((FH - FOY) / (CELL * 2)) - 1;
+  const c0 = Math.floor(-FOX / CELL), c1 = Math.ceil((FW - FOX) / CELL) - 1;
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    if (busy.has(r + "," + c) || hh(r, c, 1) > 0.19) continue;
+    out.push({r, c, g: GL[Math.floor(hh(r, c, 2) * GL.length)], a: hh(r, c, 4) < 0.12 ? 1 : 0.14 + hh(r, c, 3) * 0.20});
+  }
+  return out;
+})();
+function drawBG() {
+  for (const q of BG) { ctx.fillStyle = `rgba(26,33,238,${q.a.toFixed(3)})`; ctx.fillText(q.g, ox + (q.c + .5) * cw, oy + (q.r + .5) * ch); }
+}
+// chip labels are set in Onest Medium, centred over the label cells
+const LABEL_FS = 20;
+function drawLabel(label, top, cc, clipKeys) {
+  const w = LN[label] + 4, left = cc - Math.floor(w / 2);
+  const x = ox + (left + 2 + LN[label] / 2) * cw, y = oy + (top + 1.5) * ch;
+  ctx.save();
+  if (clipKeys) {
+    ctx.beginPath();
+    for (const k of clipKeys) { const [r, c] = k.split(",").map(Number); ctx.rect(ox + c * cw - .5, oy + r * ch, cw + 1, ch); }
+    ctx.clip();
+  }
+  ctx.font = `500 ${LABEL_FS}px Onest, system-ui, sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = "#1A21EE";
+  ctx.fillText(label, x, y + LABEL_FS * 0.35);
+  ctx.restore();
+}
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let W, H, cw, ch, ox, oy, dpr;
+function resize() {
+  dpr = 2;
+  W = FW; H = FH;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cw = CELL; ch = cw * 2;
+  ox = FOX; oy = FOY;
+  ctx.font = `500 ${cw * 1.62}px "Martian Mono", ui-monospace, monospace`;
+  ctx.textBaseline = "middle"; ctx.textAlign = "center";
+}
+window.addEventListener("resize", resize); resize();
+
+// drifting background specks (move down-right => comet reads as flying up-left)
+const stars = Array.from({length: 90}, () => ({x: Math.random(), y: Math.random(), s: 0.3 + Math.random() * 0.7, ch: Math.random() < .7 ? "." : "·"}));
+const parts = [];
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let last = performance.now(), nextBlink = 1500, blinkUntil = 0;
+
+function frame(now) {
+  const dt = Math.min(50, now - last) / 1000; last = now;
+  const t = now / 1000;
+  ctx.clearRect(0, 0, W, H);
+  drawBG();
+
+  // stars
+  for (const s of []) {   // no background noise
+    if (!reduce) { s.x += dt * 0.035 * s.s; s.y += dt * 0.05 * s.s; }
+    if (s.x > 1) s.x -= 1; if (s.y > 1) s.y -= 1;
+    ctx.fillStyle = `rgba(26,33,238,${0.12 + 0.18 * s.s})`;
+    ctx.fillText(s.ch, s.x * W, s.y * H);
+  }
+
+  // gentle float of the whole comet
+  const fx = 0, fy = 0;   // static coin
+  if (T0 === null) T0 = t;
+  // looped: chips grow out of the coin, hold, dissolve back, short pause, repeat
+  const GROW = 0.4 + (CHIPS.length - 1) * 0.65 + SWEEP + TRANS, HOLD = 3.2, BACK = 2.4, REST = 0.8;
+  const tc = (t - T0) % (GROW + HOLD + BACK + REST);
+  const ta = tc < GROW + HOLD ? tc : tc < GROW + HOLD + BACK ? GROW - (tc - GROW - HOLD) * (GROW / BACK) : 0;
+
+  // blink
+  if (now > nextBlink) { blinkUntil = now + 140; nextBlink = now + 2600 + Math.random() * 2600; }
+  const blinking = now < blinkUntil;
+
+  for (const sl of SLOTS) {
+    if (!reduce) sl.pos += dt * sl.speed;
+    if (sl.pos > sl.text.length) { sl.text = nextAddr(); sl.pos = -sl.n - 4; }
+  }
+  for (const p of cells) {
+    const key = p.r + "," + p.c, ci = CELLCHIP.get(key);
+    if (ci !== undefined && cellPhase(ci, key, ta) > 0) continue;
+    if (PHCLEAR.has(key)) continue;
+    let L = p.L;
+    const hit = SLOTMAP.get(p.r + "," + p.c);
+    if (hit) {
+      const sl = SLOTS[hit[0]], i = Math.floor(sl.pos) + hit[1];
+      const ch2 = i >= 0 && i < sl.text.length ? sl.text[i] : null;
+      if (ch2) {
+        // soft fade at the window edges so the address glides in and out
+        const edge = Math.min(hit[1] + 1, sl.n - hit[1]) / 3;
+        ctx.fillStyle = sl.head ? "#1A21EE" : `rgba(26,33,238,${(0.28 + p.L * 0.06) * Math.min(1, 0.5 + edge * 0.5)})`;
+        ctx.fillText(ch2, ox + fx + (p.c + .5) * cw, oy + fy + (p.r + .5) * ch);
+        continue;
+      }
+    }
+    if (p.inHead) {
+      // eyes are clean holes; they only fill in for a blink
+      if (p.eye) { if (!blinking) continue; L = 9; }
+      if (L === 0) continue;
+    } else if (!reduce) {
+      // wave running from the head down the trail + light flicker
+      const k = Math.min(1, Math.max(0, (p.along - 4) / 10));
+      const wave = Math.sin(p.along * 0.6 - t * 7) * 1.6 * k;
+      const flick = (Math.random() < 0.04 * k) ? (Math.random() < .5 ? -1 : 1) : 0;
+      L = Math.max(0, Math.min(9, Math.round(L + wave + flick)));
+      if (L === 0) continue;
+    }
+    const a = p.inHead ? 0.92 : 0.28 + L * 0.06;
+    ctx.fillStyle = `rgba(26,33,238,${a})`;
+    let glyph = RAMP[L];
+    if (L === 9) {
+      // densest cells become crypto symbols; each cell slowly cycles through them
+      const h = (p.r * 73856093) ^ (p.c * 19349663);
+      const k = (Math.abs(h) + Math.floor(t / (3 + (Math.abs(h) % 4)))) % COINS.length;
+      // about half of the dense cells stay '%' so the head reads as one solid shape
+      glyph = (Math.abs(h >> 3) % 100) < 101 ? "%" : COINS[k];
+    }
+    ctx.fillText(glyph, ox + fx + (p.c + .5) * cw, oy + fy + (p.r + .5) * ch);
+  }
+
+  drawPhrase();
+  // integration chips growing out of the coin
+  CHIPDATA.forEach((d, i) => {
+    const done = [];
+    for (const [key, fin] of d.final) {
+      const ph = cellPhase(i, key, ta);
+      if (ph === 0) continue;
+      const [r, c] = key.split(",").map(Number);
+      let g, a;
+      if (ph === 1) { g = MORPH[(Math.random() * MORPH.length) | 0]; a = 0.55; }
+      else { if (!fin) continue; if (fin[2]) { done.push(key); continue; } [g, a] = fin; }
+      ctx.fillStyle = `rgba(26,33,238,${a})`;
+      ctx.fillText(g, ox + (c + .5) * cw, oy + (r + .5) * ch);
+    }
+    if (done.length) drawLabel(CHIPS[i][0], CHIPS[i][1], CHIPS[i][2], done);
+  });
+
+  // particles shed by the tail
+  if (!reduce) {
+    for (let i = 0; i < 3; i++) if (Math.random() < 0.5) {
+      if (!tailSources.length) break;
+      const s = tailSources[(Math.random() * tailSources.length) | 0];
+      parts.push({x: s.c + Math.random(), y: s.r + Math.random(), v: 6 + Math.random() * 8, life: 0, max: 0.8 + Math.random() * 0.9});
+    }
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const q = parts[i]; q.life += dt;
+      if (q.life > q.max) { parts.splice(i, 1); continue; }
+      q.x += q.v * dt * 1.0; q.y += q.v * dt * 0.55;
+      const k = 1 - q.life / q.max;
+      ctx.fillStyle = `rgba(26,33,238,${0.7 * k})`;
+      ctx.fillText(k > .66 ? "-" : k > .33 ? ":" : ".", ox + fx + q.x * cw, oy + fy + q.y * ch);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+(document.fonts ? Promise.all([document.fonts.load("500 42px Onest"), document.fonts.load("500 20px Onest"), document.fonts.ready]) : Promise.resolve()).then(() => { resize(); requestAnimationFrame(frame); });
+</script>
+</body>
+</html>

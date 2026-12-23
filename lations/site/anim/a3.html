@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lations — CTA stream</title>
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@500&family=Onest:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+  body{display:block}
+  .cta{position:relative;width:100vw;aspect-ratio:1160/317;background:transparent;overflow:hidden;font-family:Onest,system-ui,sans-serif;color:#FFFFFF}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .copy{position:absolute;left:40px;top:40px;width:520px}
+  h2{margin:0;font-weight:500;font-size:40px;line-height:1.05;letter-spacing:-0.01em}
+  p{margin:20px 0 0;font-size:18px;line-height:1.4;color:#CBD0FF}
+  .btn{position:absolute;left:40px;top:222px;width:360px;height:55px;border-radius:28px;background:#FFFFFF;color:#202A61;font-size:18px;font-weight:500;display:flex;align-items:center;justify-content:center;border:0;font-family:inherit}
+</style>
+</head>
+<body>
+<div class="cta">
+  <canvas id="c" aria-hidden="true"></canvas>
+  
+</div>
+<script>
+// ---- symbols wrap the button and flow out of it, widening toward the empty top-right corner ----
+const FW = 1160, FH = 317, CW = 8, CH = 16;
+const COLS = Math.ceil(FW / CW), ROWS = Math.ceil(FH / CH);
+const RAMP = " .:-=+*#%@";
+const COINS = ["₿", "Ξ", "₮", "Ł", "◎"];
+function hh(r, c, s) {
+  let h = (Math.imul(r, 374761393) + Math.imul(c, 668265263) + Math.imul(s, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296;
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// button: pill x 40..400, y 222..277
+const BX0 = 67.5, BX1 = 372.5, BY = 249.5, BR = 27.5;
+// stream: centre line leaves the button's right end, then sweeps up into the corner
+const X0 = 372, Y0 = 249.5, X1 = 1176, Y1 = 10;
+const yc = t => Y0 + (Y1 - Y0) * Math.pow(Math.max(0, t), 1.9);
+// starts as wide as the halo around the button and opens up gradually, without a thin neck
+const half = (t, up) => 40 + (up ? 400 : 190) * Math.pow(Math.max(0, t), 1.35);
+
+const smooth = (e0, e1, v) => { const x = clamp((v - e0) / (e1 - e0), 0, 1); return x * x * (3 - 2 * x); };
+const CELLS = [];
+for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+  const x = (c + .5) * CW, y = (r + .5) * CH, n = hh(r, c, 1), keep = hh(r, c, 5);
+  let L = 0, t = 0, f = 0, ring = -1;
+  // halo around the button: dense next to it, thinning out softly (stronger on the right, where the stream starts)
+  const px = clamp(x, BX0, BX1), dist = Math.hypot(x - px, y - BY) - BR;
+  if (dist > 2 && dist < 56) {
+    const fh = 1 - smooth(4, 52, dist), side = 0.12 + 0.88 * Math.pow(clamp((x - 40) / 360, 0, 1), 1.5);
+    if (keep < Math.min(1, fh * 1.8)) {
+      const Lh = Math.round(Math.pow(fh, 1.2) * 7.5 * side + (n - .5) * 1.4);
+      if (Lh > L) { L = Lh; f = fh * side; ring = (Math.atan2(y - BY, x - px) + Math.PI) / (2 * Math.PI) + (x - BX0) / 900; }
+    }
+  }
+  // the stream: no hard edge, symbols get rarer and dimmer the further they are from the core
+  const ts = (x - X0) / (X1 - X0);
+  if (ts >= 0 && ts <= 1.05) {
+    const dy = y - yc(ts), u = dy / half(ts, dy < 0), au = Math.abs(u);
+    const fs = (1 - smooth(0.15, 1.55, au)) * smooth(-0.02, 0.06, ts);
+    const strands = Math.pow(0.5 + 0.5 * Math.cos(u * Math.PI * (1 + ts * 4)), 1.6);
+    if (fs > 0.01 && keep < Math.min(1, fs * 1.7)) {
+      let Ls = Math.round(Math.pow(fs, 1.1) * (1 - 0.35 * ts) * (0.3 + 0.7 * strands) * 9.4 + (n - .5) * 1.2);
+      if (n < 0.04 + ts * 0.2) Ls = Math.min(Ls, 1 + ((n * 10) | 0) % 2);
+      Ls = Math.max(Ls, 1);
+      if (Ls >= L) { L = Ls; t = ts; f = fs; ring = -1; }
+    }
+  }
+  // keep the headline and the sub-line clean: the field fades out softly before reaching them
+  const tx = Math.max(0, x - 490, 30 - x), ty = Math.max(0, y - 182, 30 - y), dText = Math.hypot(tx * 0.6, ty);
+  const mask = smooth(8, 60, dText);
+  if (dText < 60 && keep > mask * 1.2) continue;
+  f *= mask; if (mask < 1) L = Math.min(L, Math.max(1, Math.round(L * mask)));
+  L = clamp(L, 0, 9);
+  if (L === 0) continue;
+  let g = RAMP[L];
+  if (L >= 8 && hh(r, c, 3) < 0.22) g = COINS[(hh(r, c, 4) * COINS.length) | 0];
+  CELLS.push({r, c, t, L, g, ring, fa: 0.35 + 0.65 * clamp(f, 0, 1), key: r + "," + c});
+}
+
+// ---- bright white sparks scattered through the dispersion zone ----
+const SPARK = [".", ".", "·", "·", "+", "+", "*", "×"];
+{
+  const taken = new Map(CELLS.map((p, i) => [p.key, i]));
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    const x = (c + .5) * CW, y = (r + .5) * CH;
+    let e = 0;                                                  // 1 = in the middle of the fading edge
+    const ts = (x - X0) / (X1 - X0);
+    if (ts >= 0.04 && ts <= 1.05) {
+      const dy = y - yc(ts), au = Math.abs(dy / half(ts, dy < 0));
+      e = Math.max(e, smooth(0.45, 0.85, au) * (1 - smooth(1.2, 1.9, au)));
+    }
+    const px = clamp(x, BX0, BX1), dist = Math.hypot(x - px, y - BY) - BR;
+    const side = clamp((x - 40) / 360, 0, 1);
+    e = Math.max(e, smooth(14, 26, dist) * (1 - smooth(44, 66, dist)) * side);
+    if (e <= 0.05) continue;
+    const tx = Math.max(0, x - 490, 30 - x), ty = Math.max(0, y - 182, 30 - y);
+    if (Math.hypot(tx * 0.6, ty) < 50) continue;               // not near the copy
+    if (hh(r, c, 6) > 0.1 * e) continue;
+    const sp = {r, c, t: Math.max(0, ts), L: 9, g: SPARK[(hh(r, c, 7) * SPARK.length) | 0], ring: -1, fa: 1, spark: true,
+                tw: hh(r, c, 8) * 6.28, key: r + "," + c};
+    const i = taken.get(sp.key);
+    if (i !== undefined) CELLS[i] = sp; else CELLS.push(sp);
+  }
+}
+
+// ---- payment addresses gliding through windows inside the stream (random strings in real formats) ----
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", B32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l", HEX = "0123456789abcdef";
+const rnd = (set, n) => Array.from({length: n}, () => set[(Math.random() * set.length) | 0]).join("");
+const FORMATS = [() => "bc1q" + rnd(B32, 38), () => "0x" + rnd(HEX, 40), () => "T" + rnd(B58, 33),
+                 () => rnd(B58, 44), () => "ltc1q" + rnd(B32, 38), () => "UQ" + rnd(B58, 46)];
+let fi = 0; const nextAddr = () => FORMATS[fi++ % FORMATS.length]();
+// windows: [row, first col, length]; bright ones sit in the dense part near the button
+const SLOTS = [[15, 52, 14, 1], [13, 66, 16, 1], [11, 80, 17, 1], [9, 92, 16, .8], [16, 74, 14, .7],
+               [7, 104, 14, .6], [12, 100, 12, .55], [4, 112, 12, .5], [2, 118, 14, .45], [14, 95, 12, .45],
+               [6, 120, 15, .4], [10, 126, 13, .35], [17, 88, 10, .4], [1, 132, 12, .35]]
+  .map(([r, c, n, a], i) => ({r, c, n, a, text: nextAddr(), pos: -n + (i * 9) % 26, speed: 2.2 + (i % 3) * 0.5}));
+const INSLOT = new Set(); SLOTS.forEach(s => { for (let k = 0; k < s.n; k++) INSLOT.add(s.r + "," + (s.c + k)); });
+
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), sx = cv.clientWidth / FW;
+  cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
+  ctx.setTransform(dpr * sx, 0, 0, dpr * sx, 0, 0);
+  ctx.font = `500 ${CW * 1.62}px "Martian Mono", ui-monospace, monospace`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+}
+window.addEventListener("resize", resize);
+const alpha = L => 0.2 + L * 0.085;
+let last = 0;
+function frame(now) {
+  const time = reduce ? 0 : now / 1000, dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
+  ctx.clearRect(0, 0, FW, FH);
+  // addresses: scroll smoothly (sub-cell), fading in and out at the window edges
+  const busy = new Set(), draws = [];
+  for (const s of SLOTS) {
+    if (!reduce) { s.pos += dt * s.speed; if (s.pos > s.text.length) { s.text = nextAddr(); s.pos = -s.n; } }
+    const first = Math.floor(s.pos);
+    for (let i = first; i <= first + s.n; i++) {
+      if (i < 0 || i >= s.text.length) continue;
+      const xc = (i - s.pos) + .5;
+      if (xc < 0 || xc > s.n) continue;
+      const edge = clamp(Math.min(xc, s.n - xc) / 2.5, 0, 1);
+      draws.push([s.text[i], (s.c + xc) * CW, (s.r + .5) * CH, s.a * edge]);
+      busy.add(s.r + "," + (s.c + Math.floor(xc))); busy.add(s.r + "," + (s.c + Math.floor(xc - .5))); busy.add(s.r + "," + (s.c + Math.ceil(xc - .5)));
+    }
+  }
+  // glyphs stay put; only their brightness breathes, in a slow wave running from the button to the corner
+  for (const p of CELLS) {
+    if (busy.has(p.key)) continue;
+    if (p.spark) {                                            // sparks twinkle slowly, always bright
+      const tw = reduce ? 1 : 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(time * 1.1 + p.tw));
+      ctx.fillStyle = `rgba(255,255,255,${tw.toFixed(3)})`;
+      ctx.fillText(p.g, (p.c + .5) * CW, (p.r + .5) * CH);
+      continue;
+    }
+    const ph = p.ring >= 0 ? p.ring * 6.28 * 2 : p.t * 9 + 2;
+    const w = reduce ? 1 : 0.62 + 0.38 * (0.5 + 0.5 * Math.sin(ph - time * 1.4));
+    ctx.fillStyle = `rgba(255,255,255,${(alpha(p.L) * w * p.fa).toFixed(3)})`;
+    ctx.fillText(p.g, (p.c + .5) * CW, (p.r + .5) * CH);
+  }
+  for (const [ch, x, y, a] of draws) { ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`; ctx.fillText(ch, x, y); }
+  if (!reduce) requestAnimationFrame(frame);
+}
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { resize(); requestAnimationFrame(frame); });
+</script>
+</body>
+</html>

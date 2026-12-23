@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lations — монеты влетают в кошелёк</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+  canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Монеты из символов по очереди влетают в кошелёк"></canvas>
+<script>
+// 89 x 12 cells of 13 x 26 px (same cell as the integrations illustration), made for the 1160 x 317 CTA slot.
+const ART = [".........................................................................................", ".........................................................................................", ".........................................................................................", "......................................................+%%%%%%%%......%%%%%%%%+...........", ".....................................................%#########%+..+%#########%..........", ".....................................................%###########%%###########%..........", ".....................................................%########################%..........", ".....................................................%########################%..........", ".....................................................%########################%..........", ".....................................................%########################%..........", "......................................................+%%%%%%%%%%%%%%%%%%%%%%+...........", "........................................................................................."];
+const COLS = ART[0].length, ROWS = ART.length;
+const RAMP = " .:-=+*#%@";
+const COINS = ["₿", "Ξ", "₮"];
+const P = 4.5, N = 3, FLY = 1.9;              // loop, coins per loop, flight time (s)
+const SLOT = {c: 66, r: 3.4};                // drop point, in cells (behind the banknote)
+const qs = new URLSearchParams(location.search), FREEZE = qs.get("t"), BG = qs.get("bg");
+if (BG) document.documentElement.style.background = document.body.style.background = BG === "none" ? "transparent" : BG;
+const hh = (a, b, s = 0) => { let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(s, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+
+const wallet = [], isWallet = new Set();
+ART.forEach((row, r) => [...row].forEach((ch, c) => {
+  const L = ch === "." ? 0 : RAMP.indexOf(ch);
+  if (L > 0) { wallet.push({c, r, L, n: hh(r, c, 1)}); isWallet.add(c + "," + r); }
+}));
+const GL = [".", ".", ".", ".", "·", "·", ":", "+", "×", "-"];
+const field = [];
+// denser around the wallet, thinning out toward the text column
+const WC = {c: 66, r: 6.5};
+for (let r = 0; r < ROWS; r++) for (let c = 40; c < COLS; c++) {
+  if (isWallet.has(c + "," + r)) continue;
+  const d = Math.hypot((c - WC.c) / 1.6, (r - WC.r) * 1.2);
+  const fadeL = Math.min(1, (c - 40) / 12);
+  const p = (0.42 + 0.3 * Math.exp(-d / 9)) * fadeL;
+  if (hh(r, c, 2) > p) continue;
+  const near = Math.exp(-d / 12);
+  field.push({c, r, g: GL[Math.floor(hh(r, c, 3) * GL.length)], a: (0.18 + hh(r, c, 4) * 0.26 + near * 0.22) * fadeL, ph: hh(r, c, 5) * 6.283});
+}
+// drifting specks: each lives one loop (fades in, drifts down-right, fades out), so the loop is seamless
+const specks = Array.from({length: 120}, (_, i) => ({x: 40 + hh(i, 1, 9) * (COLS - 40), y: hh(i, 2, 9) * ROWS, ph: hh(i, 3, 9), s: 0.4 + hh(i, 4, 9) * 0.6, g: hh(i, 5, 9) < .7 ? "." : "·"}));
+
+// coin sprites (9 x 3): face, three-quarter, edge — switching between them reads as a spinning coin
+const SPR = [
+  ["  @%%%@  ", " @  S  @ ", "  @%%%@  "],
+  ["   @%@   ", "   @S@   ", "   @%@   "],
+  ["    |    ", "    |    ", "    |    "],
+];
+// start points (cells) and arc lift; every coin ends in the slot
+const PATHS = [{s: [45, 8.4], lift: 8.3}, {s: [48, 6.4], lift: 6.7}, {s: [44, 10.2], lift: 9.8}];
+const easeIO = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+function coinAt(i, t) {
+  const age = ((t - i * (P / N)) % P + P) % P;
+  if (age > FLY) return null;
+  const k = easeIO(age / FLY), p = PATHS[i];
+  const c = p.s[0] + (SLOT.c - p.s[0]) * k;
+  const r = p.s[1] + (SLOT.r - p.s[1]) * k - p.lift * Math.sin(Math.PI * k) * 0.5;
+  const turn = age * 2.2;                                         // turns per second
+  const ph = ((turn % 1) + 1) % 1;                                // 0..1 around one turn
+  const spr = 0;   // the coin keeps its face to the viewer, no spinning
+  const fadeIn = Math.min(1, age / .35), fadeOut = Math.min(1, (FLY - age) / .22);
+  return {i, c, r, k, age, spr, a: Math.min(fadeIn, fadeOut), sym: COINS[i]};
+}
+
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let W, H, cw, ch, ox, oy;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cw = Math.min(W / COLS, H / ROWS / 2); ch = cw * 2;
+  ox = (W - cw * COLS) / 2; oy = (H - ch * ROWS) / 2;
+  ctx.font = `500 ${cw * 1.62}px "Martian Mono", ui-monospace, monospace`;
+  ctx.textBaseline = "middle"; ctx.textAlign = "center";
+}
+window.addEventListener("resize", resize); resize();
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+// x, y in (fractional) cells: coins move smoothly between grid positions
+const put = (g, x, y, a) => { if (a <= 0.01) return; ctx.fillStyle = `rgba(255,255,255,${Math.min(1, a).toFixed(3)})`; ctx.fillText(g, ox + (x + .5) * cw, oy + (y + .5) * ch); };
+
+function frame(now) {
+  const T = FREEZE !== null ? +FREEZE : now / 1000;
+  const t = reduce ? 1.0 : ((T % P) + P) % P, w2 = 2 * Math.PI / P;
+  ctx.clearRect(0, 0, W, H);
+
+  // glow after a landing: rim gets brighter, glyphs stay put (no flicker)
+  let glow = 0;
+  for (let i = 0; i < N; i++) { const age = ((t - i * (P / N)) % P + P) % P - FLY; if (age >= 0 && age < .6) glow = Math.max(glow, 1 - age / .6); }
+
+  for (const q of field) put(q.g, q.c, q.r, q.a * (0.65 + 0.35 * Math.sin(w2 * 2 * t + q.ph)));
+  for (const sp of specks) {
+    const life = ((t / P + sp.ph) % 1 + 1) % 1;
+    put(sp.g, sp.x + life * 3 * sp.s, sp.y + life * 0.8 * sp.s, Math.sin(Math.PI * life) * (0.15 + 0.25 * sp.s) * Math.min(1, (sp.x - 40) / 10));
+  }
+
+  const coins = []; for (let i = 0; i < N; i++) { const cn = coinAt(i, t); if (cn) coins.push(cn); }
+
+  // trail: soft dots along the path behind each coin
+  for (const cn of coins) for (let j = 1; j <= 7; j++) {
+    const b = coinAt(cn.i, t - j * 0.06); if (!b || b.age > cn.age) continue;
+    put(j < 3 ? "·" : ".", b.c, b.r, (0.5 - j * 0.06) * cn.a);
+  }
+
+  // coins that are almost in slip behind the banknote: draw them first and let the wallet cover them
+  const drawCoin = cn => {
+    const s = SPR[cn.spr];
+    for (let rr = 0; rr < 3; rr++) for (let cc = 0; cc < 9; cc++) {
+      let g = s[rr][cc]; if (g === " ") continue;
+      if (g === "S") g = cn.sym;
+      const x = cn.c - 4 + cc, y = cn.r - 1 + rr;
+      if (cn.k > .86 && (y > SLOT.r - .6 || isWallet.has(Math.round(x) + "," + Math.round(y)))) continue;   // below the slot line it is inside the wallet
+      put(g, x, y, (g === cn.sym ? 1 : .95) * cn.a);
+    }
+  };
+  for (const cn of coins) if (cn.k > .86) drawCoin(cn);
+
+  for (const p of wallet) {
+    const tw = 0.9 + 0.1 * Math.sin(w2 * 2 * t + p.n * 40);
+    const near = Math.exp(-Math.hypot(p.c - SLOT.c, (p.r - SLOT.r) * 2) / 9);
+    let a = (p.L >= 6 ? 0.62 + p.L * 0.04 : 0.24 + p.L * 0.08) * tw + glow * near * 0.5;
+    put(RAMP[p.L], p.c, p.r, a);
+  }
+  for (const cn of coins) if (cn.k <= .86) drawCoin(cn);
+
+  if (FREEZE === null && !reduce) requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+document.fonts && document.fonts.ready.then(() => { resize(); if (FREEZE !== null || reduce) frame(performance.now()); });
+window.addEventListener("resize", () => { if (FREEZE !== null || reduce) frame(performance.now()); });
+</script>
+</body>
+</html>

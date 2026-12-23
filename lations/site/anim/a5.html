@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lations — щит из символов</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Щит из символов: внутри появляется галочка, по щиту и фону проходит волна"></canvas>
+<script>
+const RAMP = " .:-=+*#%@";
+const COLS = 48, ROWS = 24, K = 80 / COLS;   // coarse cells like the other illustrations; shape lives in 80u x 80u
+const CX = 40, TOP = 8, TIP = 76, HW = 31, DIP = 0;
+
+// classic shield: top edge dips to the centre (pointed corners), sides bulge out, then taper to a point
+function inside(x, y, s = 1) {
+  const cy = 40;
+  x = CX + (x - CX) / s; y = cy + (y - cy) / s;
+  const dx = Math.abs(x - CX);
+  if (y < TOP + DIP * (1 - Math.pow(dx / HW, 4)) || y > TIP) return false;
+  const v = (y - TOP) / (TIP - TOP);
+  const g = 1 + 0.07 * Math.sin(Math.PI * Math.min(v / 0.6, 1));
+  return dx <= HW * g * Math.pow(1 - Math.pow(v, 2.6), 0.9);
+}
+const DIRS = Array.from({length: 16}, (_, i) => [Math.cos(i / 16 * Math.PI * 2), Math.sin(i / 16 * Math.PI * 2)]);
+const nearEdge = (x, y, rad, s = 1) => DIRS.some(([a, b]) => !inside(x + a * rad, y + b * rad, s));
+
+// check mark
+const CHK = [[27, 38], [36.5, 47.5], [55, 27]];
+const segLen = CHK.slice(1).map((p, i) => Math.hypot(p[0] - CHK[i][0], p[1] - CHK[i][1]));
+const totLen = segLen[0] + segLen[1];
+function chk(x, y) {               // returns [distance, position along the stroke 0..1]
+  let best = [1e9, 0], acc = 0;
+  for (let i = 0; i < 2; i++) {
+    const [ax, ay] = CHK[i], [bx, by] = CHK[i + 1];
+    const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy;
+    const k = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L2));
+    const d = Math.hypot(x - ax - vx * k, y - ay - vy * k);
+    if (d < best[0]) best = [d, (acc + k * segLen[i]) / totLen];
+    acc += segLen[i];
+  }
+  return best;
+}
+const hash = (a, b) => { let h = (a * 73856093) ^ (b * 19349663); h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+
+const cells = [];
+for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+  const x = (c + .5) * K, y = (r + .5) * 2 * K;
+  if (!inside(x, y)) continue;
+  const n = hash(r, c);
+  const rim = nearEdge(x, y, 3.0);
+  const inner = !rim && inside(x, y, 0.8) && nearEdge(x, y, 1.9, 0.8);
+  const [cd, cp] = chk(x, y);
+  let L;
+  if (rim) L = 8 + (n > .55 ? 1 : 0) - (x > CX + 18 ? 1 : 0);
+  else if (inner) L = 5 + (x < CX ? 1 : 0);
+  else if (!inside(x, y, 0.8)) L = (c % 2 === 0 ? 3 : 2);                     // band between the outlines
+  else L = ((c + r) % 2 === 0 ? 2 : 1) + (n > .93 ? 1 : 0) + (x < CX - 10 ? 1 : 0);
+  cells.push({r, c, x, y, L, n, rim, chk: cd < 3.4, clear: cd < 6, cp, dc: Math.hypot(x - CX, y - 36)});
+}
+
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let W, H, cw, ch, ox, oy;
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const s = Math.min(W, H) * 0.8;
+  cw = s / COLS; ch = cw * 2;
+  ox = (W - cw * COLS) / 2; oy = (H - ch * ROWS) / 2;
+  ctx.font = `500 ${cw * 1.7}px "Martian Mono", ui-monospace, monospace`;
+  ctx.textBaseline = "middle"; ctx.textAlign = "center";
+  buildBG();
+}
+
+// background field of faint symbols, as in the other illustrations
+const GL = [".", ".", ".", ".", "·", "·", ":", "+", "×", "-"];
+const hh = (r, c, s) => { let h = (Math.imul(r, 374761393) + Math.imul(c, 668265263) + Math.imul(s, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+let BG = [];
+function buildBG() {
+  BG = [];
+  const r0 = Math.floor(-oy / ch), r1 = Math.ceil((H - oy) / ch), c0 = Math.floor(-ox / cw), c1 = Math.ceil((W - ox) / cw);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const x = (c + .5) * K, y = (r + .5) * 2 * K;
+    if (inside(x, y, 1.1) || hh(r, c, 1) > 0.19) continue;
+    BG.push({r, c, g: GL[Math.floor(hh(r, c, 2) * GL.length)], a: hh(r, c, 4) < 0.1 ? 0.55 : 0.12 + hh(r, c, 3) * 0.18,
+             ph: hh(r, c, 5) * 6.28, tw: hh(r, c, 6) < 0.25, dc: Math.hypot(x - CX, y - 36)});
+  }
+}
+const stars = Array.from({length: 90}, () => ({x: Math.random(), y: Math.random(), s: 0.3 + Math.random() * 0.7, ch: Math.random() < .7 ? "." : "·"}));
+let last = performance.now();
+window.addEventListener("resize", resize); resize();
+
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const FREEZE = new URLSearchParams(location.search).get("t");
+const P = 6.4;                                  // loop length, s
+const clamp01 = k => Math.max(0, Math.min(1, k));
+const outQ = k => 1 - Math.pow(1 - k, 3);
+
+function draw(now) {
+  const T = FREEZE !== null ? +FREEZE : now / 1000;
+  const t = reduce ? 3.5 : T % P;
+  // timeline: empty 0–0.6 · check draws 0.6–1.5 · wave 1.5–2.9 · scan 3–4.4 · hold · check fades 5.4–6
+  const draw01 = outQ(clamp01((t - 0.6) / 0.9));
+  const fade = 1 - clamp01((t - 5.4) / 0.6);
+  const waveR = t >= 1.5 && t < 3.4 ? (t - 1.5) * 40 : -99;
+  const scanY = t >= 3 && t < 4.4 ? TOP - 2 + (t - 3) / 1.4 * (TIP - TOP + 4) : -99;
+
+  ctx.clearRect(0, 0, W, H);
+  const dt = Math.min(50, now - last) / 1000; last = now;
+  for (const q of BG) {
+    let a = q.a, g = q.g;
+    if (q.tw && !reduce) a *= 0.55 + 0.45 * Math.sin(T * 1.3 + q.ph);
+    if (waveR > 0) { const w = Math.exp(-Math.pow((q.dc - waveR) / 5, 2)); a += w * 0.6; if (w > .5) g = "+"; }
+    ctx.fillStyle = `rgba(26,33,238,${Math.min(1, a).toFixed(3)})`;
+    ctx.fillText(g, ox + (q.c + .5) * cw, oy + (q.r + .5) * ch);
+  }
+  for (const s of stars) {
+    if (!reduce && FREEZE === null) { s.x += dt * 0.035 * s.s; s.y += dt * 0.05 * s.s; }
+    if (s.x > 1) s.x -= 1; if (s.y > 1) s.y -= 1;
+    ctx.fillStyle = `rgba(26,33,238,${0.12 + 0.18 * s.s})`;
+    ctx.fillText(s.ch, s.x * W, s.y * H);
+  }
+  for (const p of cells) {
+    let L = p.L, a;
+    if (p.chk && p.cp <= draw01 && fade > 0) {
+      const head = Math.abs(p.cp - draw01) < 0.06 && draw01 < 1;
+      if (hash(p.r + 3, p.c) < fade || fade === 1) {
+        ctx.fillStyle = `rgba(26,33,238,${head ? 1 : 0.95 * Math.max(fade, .2)})`;
+        ctx.fillText(head ? "@" : (hash(p.r, p.c + 5) > .5 ? "%" : "@"), ox + (p.c + .5) * cw, oy + (p.r + .5) * ch);
+        continue;
+      }
+    }
+    if (p.clear && !p.rim) L = Math.min(L, 1);            // keep a clean channel for the check mark
+    if (waveR > 0 && !p.clear) { const w = Math.exp(-Math.pow((p.dc - waveR) / 4.5, 2)); L += Math.round(w * 5); }
+    if (scanY > 0) { const w = Math.exp(-Math.pow((p.y - scanY) / 3.5, 2)); L += Math.round(w * 4); }
+    if (!reduce && !p.rim && p.n > .9 && Math.sin(T * 2.2 + p.n * 60) > .75) L += 3;
+    if (!reduce && p.rim && p.n > .97 && Math.sin(T * 4 + p.n * 90) > .5) L = 9;
+    L = Math.max(0, Math.min(9, L));
+    if (L === 0) continue;
+    a = p.rim ? 0.55 + L * 0.05 : 0.16 + L * 0.085;
+    ctx.fillStyle = `rgba(26,33,238,${Math.min(1, a)})`;
+    ctx.fillText(RAMP[L], ox + (p.c + .5) * cw, oy + (p.r + .5) * ch);
+  }
+  if (FREEZE === null && !reduce) requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+document.fonts && document.fonts.ready.then(() => { resize(); if (FREEZE !== null || reduce) draw(performance.now()); });
+window.addEventListener("resize", () => { if (FREEZE !== null || reduce) draw(performance.now()); });
+</script>
+</body>
+</html>
