@@ -1,139 +1,74 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lations — монеты влетают в кошелёк</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@500&display=swap" rel="stylesheet">
-<style>
-  html,body{margin:0;height:100%;background:transparent;overflow:hidden}
-  canvas{display:block;width:100%;height:100%}
-</style>
+<title>Lations: coins in a circle</title>
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@500&family=Onest:wght@500&display=swap" rel="stylesheet">
+<style>html,body{margin:0;height:100%;background:transparent;overflow:hidden}canvas{display:block;width:100%;height:100%}</style>
 </head>
 <body>
-<canvas id="c" role="img" aria-label="Монеты из символов по очереди влетают в кошелёк"></canvas>
+<canvas id="c" role="img" aria-label="Coins made of symbols, USDT, TRX, ETH and BTC, moving in a circle"></canvas>
+<script src="sym.js"></script>
 <script>
-// 89 x 12 cells of 13 x 26 px (same cell as the integrations illustration), made for the 1160 x 317 CTA slot.
-const ART = [".........................................................................................", ".........................................................................................", ".........................................................................................", "......................................................+%%%%%%%%......%%%%%%%%+...........", ".....................................................%#########%+..+%#########%..........", ".....................................................%###########%%###########%..........", ".....................................................%########################%..........", ".....................................................%########################%..........", ".....................................................%########################%..........", ".....................................................%########################%..........", "......................................................+%%%%%%%%%%%%%%%%%%%%%%+...........", "........................................................................................."];
-const COLS = ART[0].length, ROWS = ART.length;
-const RAMP = " .:-=+*#%@";
-const COINS = ["₿", "Ξ", "₮"];
-const P = 4.5, N = 3, FLY = 1.9;              // loop, coins per loop, flight time (s)
-const SLOT = {c: 66, r: 3.4};                // drop point, in cells (behind the banknote)
-const qs = new URLSearchParams(location.search), FREEZE = qs.get("t"), BG = qs.get("bg");
-if (BG) document.documentElement.style.background = document.body.style.background = BG === "none" ? "transparent" : BG;
-const hh = (a, b, s = 0) => { let h = (Math.imul(a, 374761393) + Math.imul(b, 668265263) + Math.imul(s, 1442695041)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
-
-const wallet = [], isWallet = new Set();
-ART.forEach((row, r) => [...row].forEach((ch, c) => {
-  const L = ch === "." ? 0 : RAMP.indexOf(ch);
-  if (L > 0) { wallet.push({c, r, L, n: hh(r, c, 1)}); isWallet.add(c + "," + r); }
-}));
-const GL = [".", ".", ".", ".", "·", "·", ":", "+", "×", "-"];
-const field = [];
-// denser around the wallet, thinning out toward the text column
-const WC = {c: 66, r: 6.5};
-for (let r = 0; r < ROWS; r++) for (let c = 40; c < COLS; c++) {
-  if (isWallet.has(c + "," + r)) continue;
-  const d = Math.hypot((c - WC.c) / 1.6, (r - WC.r) * 1.2);
-  const fadeL = Math.min(1, (c - 40) / 12);
-  const p = (0.42 + 0.3 * Math.exp(-d / 9)) * fadeL;
-  if (hh(r, c, 2) > p) continue;
-  const near = Math.exp(-d / 12);
-  field.push({c, r, g: GL[Math.floor(hh(r, c, 3) * GL.length)], a: (0.18 + hh(r, c, 4) * 0.26 + near * 0.22) * fadeL, ph: hh(r, c, 5) * 6.283});
-}
-// drifting specks: each lives one loop (fades in, drifts down-right, fades out), so the loop is seamless
-const specks = Array.from({length: 120}, (_, i) => ({x: 40 + hh(i, 1, 9) * (COLS - 40), y: hh(i, 2, 9) * ROWS, ph: hh(i, 3, 9), s: 0.4 + hh(i, 4, 9) * 0.6, g: hh(i, 5, 9) < .7 ? "." : "·"}));
-
-// coin sprites (9 x 3): face, three-quarter, edge — switching between them reads as a spinning coin
-const SPR = [
-  ["  @%%%@  ", " @  S  @ ", "  @%%%@  "],
-  ["   @%@   ", "   @S@   ", "   @%@   "],
-  ["    |    ", "    |    ", "    |    "],
-];
-// start points (cells) and arc lift; every coin ends in the slot
-const PATHS = [{s: [45, 8.4], lift: 8.3}, {s: [48, 6.4], lift: 6.7}, {s: [44, 10.2], lift: 9.8}];
-const easeIO = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-function coinAt(i, t) {
-  const age = ((t - i * (P / N)) % P + P) % P;
-  if (age > FLY) return null;
-  const k = easeIO(age / FLY), p = PATHS[i];
-  const c = p.s[0] + (SLOT.c - p.s[0]) * k;
-  const r = p.s[1] + (SLOT.r - p.s[1]) * k - p.lift * Math.sin(Math.PI * k) * 0.5;
-  const turn = age * 2.2;                                         // turns per second
-  const ph = ((turn % 1) + 1) % 1;                                // 0..1 around one turn
-  const spr = 0;   // the coin keeps its face to the viewer, no spinning
-  const fadeIn = Math.min(1, age / .35), fadeOut = Math.min(1, (FLY - age) / .22);
-  return {i, c, r, k, age, spr, a: Math.min(fadeIn, fadeOut), sym: COINS[i]};
-}
-
-const cv = document.getElementById("c"), ctx = cv.getContext("2d");
-let W, H, cw, ch, ox, oy;
-function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  W = cv.clientWidth; H = cv.clientHeight;
-  cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  cw = Math.min(W / COLS, H / ROWS / 2); ch = cw * 2;
-  ox = (W - cw * COLS) / 2; oy = (H - ch * ROWS) / 2;
-  ctx.font = `500 ${cw * 1.62}px "Martian Mono", ui-monospace, monospace`;
-  ctx.textBaseline = "middle"; ctx.textAlign = "center";
-}
-window.addEventListener("resize", resize); resize();
-const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-// x, y in (fractional) cells: coins move smoothly between grid positions
-const put = (g, x, y, a) => { if (a <= 0.01) return; ctx.fillStyle = `rgba(255,255,255,${Math.min(1, a).toFixed(3)})`; ctx.fillText(g, ox + (x + .5) * cw, oy + (y + .5) * ch); };
-
-function frame(now) {
-  const T = FREEZE !== null ? +FREEZE : now / 1000;
-  const t = reduce ? 1.0 : ((T % P) + P) % P, w2 = 2 * Math.PI / P;
-  ctx.clearRect(0, 0, W, H);
-
-  // glow after a landing: rim gets brighter, glyphs stay put (no flicker)
-  let glow = 0;
-  for (let i = 0; i < N; i++) { const age = ((t - i * (P / N)) % P + P) % P - FLY; if (age >= 0 && age < .6) glow = Math.max(glow, 1 - age / .6); }
-
-  for (const q of field) put(q.g, q.c, q.r, q.a * (0.65 + 0.35 * Math.sin(w2 * 2 * t + q.ph)));
-  for (const sp of specks) {
-    const life = ((t / P + sp.ph) % 1 + 1) % 1;
-    put(sp.g, sp.x + life * 3 * sp.s, sp.y + life * 0.8 * sp.s, Math.sin(Math.PI * life) * (0.15 + 0.25 * sp.s) * Math.min(1, (sp.x - 40) / 10));
+// креатив Customers choose how they pay: монеты едут по кругу. Каждая клетка считается лучом в цилиндр монеты.
+const NAMES = ["BTC", "ETH", "TRX", "USDT"], NM = 96;
+const MASK = ["AAAAAAH4H4AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAA////AAAAAAAAAAAA////4AAAAAAAAAAB////+AAAAAAAAAAB/////gAAAAAAAAAB/////4AAAAAAAAAB/////4AAAAAAAAAB/////8AAAAAAAAAB/////+AAAAAAAAAB/////+AAAAAAAAAB//////AAAAAAAAAB//////AAAAAAAAAB//AP//AAAAAAAAAB//AD//AAAAAAAAAB//AB//AAAAAAAAAB//AB//gAAAAAAAAB//AB//gAAAAAAAAB//AB//AAAAAAAAAB//AB//AAAAAAAAAB//AB//AAAAAAAAAB//AD//AAAAAAAAAB/////+AAAAAAAAAB/////+AAAAAAAAAB/////8AAAAAAAAAB/////8AAAAAAAAAB/////wAAAAAAAAAB/////gAAAAAAAAAB/////wAAAAAAAAAB/////8AAAAAAAAAB/////+AAAAAAAAAB/////+AAAAAAAAAB//////AAAAAAAAAB//AP//gAAAAAAAAB//AB//gAAAAAAAAB//AA//gAAAAAAAAB//AAf/wAAAAAAAAB//AAf/wAAAAAAAAB//AAf/wAAAAAAAAB//AAf/wAAAAAAAAB//AAf/wAAAAAAAAB//AAf/wAAAAAAAAB//AAf/wAAAAAAAAB//AA//wAAAAAAAAB//AB//wAAAAAAAAB//AH//wAAAAAAAAB//////wAAAAAAAAB//////gAAAAAAAAB//////gAAAAAAAAB//////AAAAAAAAAB//////AAAAAAAAAB/////+AAAAAAAAAB/////8AAAAAAAAAB/////4AAAAAAAAAB/////gAAAAAAAAAB////+AAAAAAAAAAAf///AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH4H4AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAP8P8AAAAAAAAAAAAH4H4AAAAAA", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgAAAAAAAAAAAAAADwAAAAAAAAAAAAAAH4AAAAAAAAAAAAAAH4AAAAAAAAAAAAAAP8AAAAAAAAAAAAAAP8AAAAAAAAAAAAAAf+AAAAAAAAAAAAAAf+AAAAAAAAAAAAAA//AAAAAAAAAAAAAB//gAAAAAAAAAAAAB//gAAAAAAAAAAAAD//wAAAAAAAAAAAAD//wAAAAAAAAAAAAH//4AAAAAAAAAAAAH//4AAAAAAAAAAAAP//8AAAAAAAAAAAAf//+AAAAAAAAAAAAf//+AAAAAAAAAAAA////AAAAAAAAAAAA////AAAAAAAAAAAB////gAAAAAAAAAAD////gAAAAAAAAAAD////wAAAAAAAAAAH////4AAAAAAAAAAH////4AAAAAAAAAAP////8AAAAAAAAAAP////8AAAAAAAAAAf////+AAAAAAAAAAf////+AAAAAAAAAA//////AAAAAAAAAB//////gAAAAAAAAB//////gAAAAAAAAD//////wAAAAAAAAD//////wAAAAAAAAH//////4AAAAAAAAP//////8AAAAAAAAP//////8AAAAAAAAf//////+AAAAAAAAf//////+AAAAAAAA////////AAAAAAAA////////AAAAAAAB////////gAAAAAAD////////gAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAA////////AAAAAAABv//////9wAAAAAAB5//////ngAAAAAAD+f////+fwAAAAAAB/H////4/gAAAAAAB/x////j/gAAAAAAA/8f//8P/AAAAAAAAf/D//w/+AAAAAAAAP/w//D/8AAAAAAAAP/8P8P/8AAAAAAAAH//Dw//4AAAAAAAAD//wD//wAAAAAAAAB//8P//gAAAAAAAAB//+f//gAAAAAAAAA//////AAAAAAAAAAf////+AAAAAAAAAAf////8AAAAAAAAAAP////8AAAAAAAAAAH////4AAAAAAAAAAD////wAAAAAAAAAAB////gAAAAAAAAAAB////gAAAAAAAAAAA////AAAAAAAAAAAAf//+AAAAAAAAAAAAP//8AAAAAAAAAAAAP//8AAAAAAAAAAAAH//4AAAAAAAAAAAAD//wAAAAAAAAAAAAD//gAAAAAAAAAAAAB//gAAAAAAAAAAAAA//AAAAAAAAAAAAAAf+AAAAAAAAAAAAAAP8AAAAAAAAAAAAAAP8AAAAAAAAAAAAAAH4AAAAAAAAAAAAAADwAAAAAAAAAAAAAADgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAH4AAAAAAAAAAAAAAP/wAAAAAAAAAAAAAH//gAAAAAAAAAAAAD///gAAAAAAAAAAAB////AAAAAAAAAAAA////+AAAAAAAAAAwf/////AAAAAAAAAYP/////+AAAAAAAAcH//////8AAAAAAAPD///////8AAAAAAPg////////4AAAAAHgf////////wAAAAD4P/////////gAAAD8H/////////AAAAB+D////////+AAAAB/B////////4AAAAA/g////////wAAAAAfwf///////gAAAAAf4P//////+BAAAAAP8H//////8CAAAAAP+D//////4HAAAAAH/B//////weAAAAAD/g//////g+AAAAAD/wf////+B8AAAAAB/4P////8D4AAAAAB/8H////4P4AAAAAA/+D////wfwAAAAAA//B////A/wAAAAAAf/g///+B/gAAAAAAf/wf//8D/gAAAAAAP/8H//4P/AAAAAAAH/8D//gf+AAAAAAAH//D//A/+AAAAAAAD//g/+D/8AAAAAAAD//wf8H/8AAAAAAAB//4P4P/4AAAAAAAA//8Hgf/wAAAAAAAA//+DA//wAAAAAAAAf//AD//gAAAAAAAAf//gH//gAAAAAAAAP//wP//AAAAAAAAAH//4f/+AAAAAAAAAH//4//+AAAAAAAAAD//4//8AAAAAAAAAD//4//8AAAAAAAAAB//4//4AAAAAAAAAB//4//4AAAAAAAAAA//4//wAAAAAAAAAAf/4//gAAAAAAAAAAf/4//gAAAAAAAAAAP/4//AAAAAAAAAAAP/4//AAAAAAAAAAAH/4/+AAAAAAAAAAAD/4/8AAAAAAAAAAAD/4/8AAAAAAAAAAAB/4/4AAAAAAAAAAAB/4/4AAAAAAAAAAAA/4/wAAAAAAAAAAAAf4/gAAAAAAAAAAAAf4/gAAAAAAAAAAAAP4/AAAAAAAAAAAAAPw/AAAAAAAAAAAAAHw+AAAAAAAAAAAAAHw8AAAAAAAAAAAAADw8AAAAAAAAAAAAADw4AAAAAAAAAAAAABw4AAAAAAAAAAAAAAwwAAAAAAAAAAAAAAgQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB////////gAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAD////////wAAAAAAB////////gAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//2AAAAAAAAAAAAB///AAAAAAAAAAAAB///gAAAAAAAAAAAB///gAAAAAAAAAAAB///gAAAAAAAAAAAB///gAAAAAAAAAAAB//+AAAAAAAAAAAAB//8AAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//3AAAAAAAAAAAAH///AAAAAAAAAAAAf///gAAAAAAAAAAA////gAAAAAAAAAAA////gAAAAAAAAAAB////gAAAAAAAAAAA///+AAAAAAAAAAAA///4AAAAAAAAAAAAd//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAD//wAAAAAAAAAAAAH//wAAAAAAAAAAAAf//wAAAAAAAAAAAB///wAAAAAAAAAAAB///wAAAAAAAAAAAB///wAAAAAAAAAAAA///wAAAAAAAAAAAA///wAAAAAAAAAAAAd//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//wAAAAAAAAAAAAB//gAAAAAAAAAAAAB//gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"].map(s => Uint8Array.from(atob(s), c => c.charCodeAt(0)));
+const mark = (k, u, v) => { const x = Math.floor(u * NM), y = Math.floor(v * NM); if (x < 0 || y < 0 || x >= NM || y >= NM) return 0; const i = y * NM + x; return MASK[k][i >> 3] >> (7 - (i & 7)) & 1; };
+const LV = [["."], [".", ":"], [":", "."], ["-", "="], ["=", "+"], ["+", "*"], ["*", "="], ["=", "*"], ["%", "#"], ["@", "%"]];
+const TURN = 10;                                     // за 10 с по кругу проходят четыре монеты
+let R, PR, SP, CX, CY, field = [], ls = 16;
+SYM.start(document.getElementById("c"), e => {
+  const {W, H, cw, ch} = e, small = cw < 7;
+  R = cw * 13.6; ls = small ? 13 : 16; PR = cw * 33; SP = cw * 38.5;          // радиус монеты, радиус круга, шаг монет: пропорции креатива
+  const top = small ? cw * 3 : Math.max(cw * 3, (H - 2 * R - 40) / 2);
+  CX = SYM.opt("align", "center") === "right" ? W - cw * (W < 1000 ? 28 : 34) : W / 2; CY = top + R + PR;
+  field = [];
+  const from = SYM.opt("align", "center") === "right" ? W - cw * 80 : -200;
+  for (let r = 0; r * ch < H; r++) for (let c = 0; c * cw < W; c++) {
+    const k = SYM.smooth(from, from + 180, (c + .5) * cw); if (!k || SYM.hh(r, c, 1) > .13) continue;
+    field.push({r, c, g: SYM.FIELD[Math.floor(SYM.hh(r, c, 2) * 10)], a: (.12 + SYM.hh(r, c, 3) * .3) * k, ph: SYM.hh(r, c, 5) * 6.28});
   }
-
-  const coins = []; for (let i = 0; i < N; i++) { const cn = coinAt(i, t); if (cn) coins.push(cn); }
-
-  // trail: soft dots along the path behind each coin
-  for (const cn of coins) for (let j = 1; j <= 7; j++) {
-    const b = coinAt(cn.i, t - j * 0.06); if (!b || b.age > cn.age) continue;
-    put(j < 3 ? "·" : ".", b.c, b.r, (0.5 - j * 0.06) * cn.a);
-  }
-
-  // coins that are almost in slip behind the banknote: draw them first and let the wallet cover them
-  const drawCoin = cn => {
-    const s = SPR[cn.spr];
-    for (let rr = 0; rr < 3; rr++) for (let cc = 0; cc < 9; cc++) {
-      let g = s[rr][cc]; if (g === " ") continue;
-      if (g === "S") g = cn.sym;
-      const x = cn.c - 4 + cc, y = cn.r - 1 + rr;
-      if (cn.k > .86 && (y > SLOT.r - .6 || isWallet.has(Math.round(x) + "," + Math.round(y)))) continue;   // below the slot line it is inside the wallet
-      put(g, x, y, (g === cn.sym ? 1 : .95) * cn.a);
+}, (g, e, t) => {
+  const {W, H, cw, ch} = e, occ = new Set(), tags = [], n = 8, h = R * .22;
+  const tt = SYM.reduce ? 0 : t, wide = SYM.opt("align", "center") === "right", edge = W < 1070 ? 545 : 405, keep = x => wide ? SYM.smooth(edge, edge + 50, x) : 1;   // не под текстом и кнопкой
+  for (let i = 0; i < n; i++) {
+    const u = ((i * SP + tt * 4 * SP / TURN) % (n * SP) + n * SP) % (n * SP) - n * SP / 2, th = u / PR;   // 0 = верх круга
+    if (Math.abs(th) > 2) continue;
+    const px = CX - Math.sin(th) * PR, py = CY - Math.cos(th) * PR, k = i % 4;
+    if (py - R > H || px + R < 0 || px - R > W) continue;
+    // наклон монеты вдоль движения, как в креативе
+    const al = .75 * Math.sin(2 * Math.PI * u / (2.6 * SP) + .3), tx = -Math.cos(th), ty = -Math.sin(th);
+    const fx = tx * Math.sin(al), fy = ty * Math.sin(al), fz = Math.cos(al);
+    let ux = -fy * fx, uy = 1 - fy * fy, uz = -fy * fz; const ul = Math.hypot(ux, uy, uz); ux /= ul; uy /= ul; uz /= ul;
+    const rx = uy * fz - uz * fy, ry = uz * fx - ux * fz, rz = ux * fy - uy * fx;
+    const light = .55 + .45 * Math.max(0, (-2 * fx + 3 * fy + 5 * fz) / 6.16);
+    for (let r = Math.floor((py - R) / ch) - 1; r <= (py + R) / ch + 1; r++) for (let c = Math.floor((px - R) / cw) - 1; c <= (px + R) / cw + 1; c++) {
+      if (r < 0 || c < 0 || r * ch > H || c * cw > W) continue;
+      let cov = 0, sym = 0, rim = 0;
+      for (let sy = 0; sy < 5; sy++) for (let sx = 0; sx < 4; sx++) {
+        const x = (c + (sx + .5) / 4) * cw - px, y = py - (r + (sy + .5) / 5) * ch, s = x * fx + y * fy;
+        const z = (h - s) / fz, d2 = x * x + y * y + z * z - h * h;
+        if (d2 <= R * R) { cov++; if (mark(k, .5 + .5 * (x * rx + y * ry + z * rz) / R, .5 - .5 * (x * ux + y * uy + z * uz) / R)) sym++; continue; }
+        const A = 1 - fz * fz; if (A < 1e-4) continue;
+        const D = s * s * fz * fz - A * (x * x + y * y - s * s - R * R); if (D < 0) continue;
+        const z2 = (s * fz + Math.sqrt(D)) / A; if (Math.abs(s + z2 * fz) <= h) { cov++; rim++; }
+      }
+      if (cov < 6) continue;
+      const n1 = SYM.hh(c + 7, r + 3, 1); let dens, a;
+      if (sym > cov * .5) { dens = .9 + .09 * light; a = 1; } else if (rim > cov * .4) { dens = .55 + .2 * light; a = .8; } else { dens = .08 + .16 * light; a = .5; }
+      const set = LV[Math.min(9, Math.floor(dens * 10))];
+      g.fillStyle = `rgba(255,255,255,${a * keep((c + .5) * cw)})`; e.at(set[Math.floor(n1 * set.length)], c, r); occ.add(r + "," + c);
     }
-  };
-  for (const cn of coins) if (cn.k > .86) drawCoin(cn);
-
-  for (const p of wallet) {
-    const tw = 0.9 + 0.1 * Math.sin(w2 * 2 * t + p.n * 40);
-    const near = Math.exp(-Math.hypot(p.c - SLOT.c, (p.r - SLOT.r) * 2) / 9);
-    let a = (p.L >= 6 ? 0.62 + p.L * 0.04 : 0.24 + p.L * 0.08) * tw + glow * near * 0.5;
-    put(RAMP[p.L], p.c, p.r, a);
+    const ly = py + R + cw * 2.6; if (ly < H - 8) if (keep(px - R * .3) > .02) tags.push([`( ${NAMES[k]} )`, px, ly, keep(px - R * .3)]);
   }
-  for (const cn of coins) if (cn.k <= .86) drawCoin(cn);
-
-  if (FREEZE === null && !reduce) requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-document.fonts && document.fonts.ready.then(() => { resize(); if (FREEZE !== null || reduce) frame(performance.now()); });
-window.addEventListener("resize", () => { if (FREEZE !== null || reduce) frame(performance.now()); });
+  for (const q of field) {
+    if (occ.has(q.r + "," + q.c)) continue; const x = (q.c + .5) * cw, y = (q.r + .5) * ch;
+    if (tags.some(b => Math.abs(b[1] - x) < 44 && Math.abs(b[2] - y) < 18)) continue;
+    g.fillStyle = `rgba(255,255,255,${(q.a * (SYM.reduce ? 1 : .7 + .3 * Math.sin(t * 1.2 + q.ph))).toFixed(3)})`; e.at(q.g, q.c, q.r);
+  }
+  g.font = `500 ${ls}px Onest, system-ui, sans-serif`; for (const [s, x, y, a] of tags) { g.fillStyle = `rgba(255,255,255,${a})`; g.fillText(s, x, y); } g.font = e.mono;
+});
 </script>
 </body>
 </html>

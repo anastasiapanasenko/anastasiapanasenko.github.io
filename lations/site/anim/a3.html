@@ -8,12 +8,8 @@
 <style>
   html,body{margin:0;height:100%;background:transparent;overflow:hidden}
   body{display:block}
-  .cta{position:relative;width:100vw;aspect-ratio:1160/317;background:transparent;overflow:hidden;font-family:Onest,system-ui,sans-serif;color:#FFFFFF}
+  .cta{position:relative;width:100%;height:100%;background:transparent;overflow:hidden;font-family:Onest,system-ui,sans-serif;color:#FFFFFF}
   canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-  .copy{position:absolute;left:40px;top:40px;width:520px}
-  h2{margin:0;font-weight:500;font-size:40px;line-height:1.05;letter-spacing:-0.01em}
-  p{margin:20px 0 0;font-size:18px;line-height:1.4;color:#CBD0FF}
-  .btn{position:absolute;left:40px;top:222px;width:360px;height:55px;border-radius:28px;background:#FFFFFF;color:#202A61;font-size:18px;font-weight:500;display:flex;align-items:center;justify-content:center;border:0;font-family:inherit}
 </style>
 </head>
 <body>
@@ -21,10 +17,14 @@
   <canvas id="c" aria-hidden="true"></canvas>
   
 </div>
+<script src="sym.js"></script>
 <script>
 // ---- symbols wrap the button and flow out of it, widening toward the empty top-right corner ----
 const FW = 1160, FH = 317, CW = 8, CH = 16;
 const COLS = Math.ceil(FW / CW), ROWS = Math.ceil(FH / CH);
+// the box shows a window of the drawing: scale = common cell size, the stream always starts at the right end of the button
+const SX = SYM.opt("cell", 8) / CW, RIGHT = SYM.opt("align", "left") === "right", TX0 = RIGHT ? 0 : 400 * (1 - SX), TY0 = RIGHT ? 0 : SYM.opt("dy", 0) + 249.5 * (1 - SX);
+const TXR = RIGHT ? 490 : (490 - TX0) / SX, TXB = RIGHT ? 182 : (193 - TY0) / SX;
 const RAMP = " .:-=+*#%@";
 const COINS = ["₿", "Ξ", "₮", "Ł", "◎"];
 function hh(r, c, s) {
@@ -42,7 +42,7 @@ const half = (t, up) => 40 + (up ? 400 : 190) * Math.pow(Math.max(0, t), 1.35);
 
 const smooth = (e0, e1, v) => { const x = clamp((v - e0) / (e1 - e0), 0, 1); return x * x * (3 - 2 * x); };
 const CELLS = [];
-for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+for (let r = -5; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
   const x = (c + .5) * CW, y = (r + .5) * CH, n = hh(r, c, 1), keep = hh(r, c, 5);
   let L = 0, t = 0, f = 0, ring = -1;
   // halo around the button: dense next to it, thinning out softly (stronger on the right, where the stream starts)
@@ -68,7 +68,7 @@ for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
     }
   }
   // keep the headline and the sub-line clean: the field fades out softly before reaching them
-  const tx = Math.max(0, x - 490, 30 - x), ty = Math.max(0, y - 182, 30 - y), dText = Math.hypot(tx * 0.6, ty);
+  const tx = Math.max(0, x - TXR, 30 - x), ty = Math.max(0, y - TXB, 30 - y), dText = Math.hypot(tx * 0.6, ty);
   const mask = smooth(8, 60, dText);
   if (dText < 60 && keep > mask * 1.2) continue;
   f *= mask; if (mask < 1) L = Math.min(L, Math.max(1, Math.round(L * mask)));
@@ -95,7 +95,7 @@ const SPARK = [".", ".", "·", "·", "+", "+", "*", "×"];
     const side = clamp((x - 40) / 360, 0, 1);
     e = Math.max(e, smooth(14, 26, dist) * (1 - smooth(44, 66, dist)) * side);
     if (e <= 0.05) continue;
-    const tx = Math.max(0, x - 490, 30 - x), ty = Math.max(0, y - 182, 30 - y);
+    const tx = Math.max(0, x - TXR, 30 - x), ty = Math.max(0, y - TXB, 30 - y);
     if (Math.hypot(tx * 0.6, ty) < 50) continue;               // not near the copy
     if (hh(r, c, 6) > 0.1 * e) continue;
     const sp = {r, c, t: Math.max(0, ts), L: 9, g: SPARK[(hh(r, c, 7) * SPARK.length) | 0], ring: -1, fa: 1, spark: true,
@@ -121,18 +121,20 @@ const INSLOT = new Set(); SLOTS.forEach(s => { for (let k = 0; k < s.n; k++) INS
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2), sx = cv.clientWidth / FW;
+  // the drawing keeps the common cell size; the box only shows a window of it
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), sx = SX;
   cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
-  ctx.setTransform(dpr * sx, 0, 0, dpr * sx, 0, 0);
+  const tx = RIGHT ? cv.clientWidth - FW * sx : Math.max(TX0, cv.clientWidth - FW * sx), ty = TY0;
+  ctx.setTransform(dpr * sx, 0, 0, dpr * sx, dpr * tx, dpr * ty);
   ctx.font = `500 ${CW * 1.62}px "Martian Mono", ui-monospace, monospace`;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
 }
-window.addEventListener("resize", resize);
+window.addEventListener("resize", resize); window.addEventListener("hashchange", () => location.reload());
 const alpha = L => 0.2 + L * 0.085;
 let last = 0;
 function frame(now) {
   const time = reduce ? 0 : now / 1000, dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
-  ctx.clearRect(0, 0, FW, FH);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore();
   // addresses: scroll smoothly (sub-cell), fading in and out at the window edges
   const busy = new Set(), draws = [];
   for (const s of SLOTS) {

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lations — щит из символов</title>
+<title>Lations: shield</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
@@ -13,10 +13,11 @@
 </style>
 </head>
 <body>
-<canvas id="c" role="img" aria-label="Щит из символов: внутри появляется галочка, по щиту и фону проходит волна"></canvas>
+<canvas id="c" role="img" aria-label="Shield made of symbols with a check mark"></canvas>
+<script src="sym.js"></script>
 <script>
 const RAMP = " .:-=+*#%@";
-const COLS = 48, ROWS = 24, K = 80 / COLS;   // coarse cells like the other illustrations; shape lives in 80u x 80u
+let COLS = 48, ROWS = 24, K = 80 / COLS;   // the shape lives in 80u x 80u; the number of cells follows the common cell size
 const CX = 40, TOP = 8, TIP = 76, HW = 31, DIP = 0;
 
 // classic shield: top edge dips to the centre (pointed corners), sides bulge out, then taper to a point
@@ -50,7 +51,8 @@ function chk(x, y) {               // returns [distance, position along the stro
 }
 const hash = (a, b) => { let h = (a * 73856093) ^ (b * 19349663); h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
 
-const cells = [];
+let cells = [];
+function buildCells() { cells = [];
 for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
   const x = (c + .5) * K, y = (r + .5) * 2 * K;
   if (!inside(x, y)) continue;
@@ -65,6 +67,7 @@ for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
   else L = ((c + r) % 2 === 0 ? 2 : 1) + (n > .93 ? 1 : 0) + (x < CX - 10 ? 1 : 0);
   cells.push({r, c, x, y, L, n, rim, chk: cd < 3.4, clear: cd < 6, cp, dc: Math.hypot(x - CX, y - 36)});
 }
+}
 
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 let W, H, cw, ch, ox, oy;
@@ -73,9 +76,9 @@ function resize() {
   W = cv.clientWidth; H = cv.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const s = Math.min(W, H) * 0.8;
-  cw = s / COLS; ch = cw * 2;
+  cw = SYM.opt("cell", 8); ch = cw * 2; COLS = Math.round(s / cw / 2) * 2; ROWS = COLS / 2; K = 80 / COLS; buildCells();
   ox = (W - cw * COLS) / 2; oy = (H - ch * ROWS) / 2;
-  ctx.font = `500 ${cw * 1.7}px "Martian Mono", ui-monospace, monospace`;
+  ctx.font = `500 ${cw * 1.62}px "Martian Mono", ui-monospace, monospace`;
   ctx.textBaseline = "middle"; ctx.textAlign = "center";
   buildBG();
 }
@@ -90,14 +93,14 @@ function buildBG() {
   const r0 = Math.floor(-oy / ch), r1 = Math.ceil((H - oy) / ch), c0 = Math.floor(-ox / cw), c1 = Math.ceil((W - ox) / cw);
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
     const x = (c + .5) * K, y = (r + .5) * 2 * K;
-    if (inside(x, y, 1.1) || hh(r, c, 1) > 0.19) continue;
+    if (inside(x, y, 1.1) || hh(r, c, 1) > 0.12) continue;
     BG.push({r, c, g: GL[Math.floor(hh(r, c, 2) * GL.length)], a: hh(r, c, 4) < 0.1 ? 0.55 : 0.12 + hh(r, c, 3) * 0.18,
              ph: hh(r, c, 5) * 6.28, tw: hh(r, c, 6) < 0.25, dc: Math.hypot(x - CX, y - 36)});
   }
 }
 const stars = Array.from({length: 90}, () => ({x: Math.random(), y: Math.random(), s: 0.3 + Math.random() * 0.7, ch: Math.random() < .7 ? "." : "·"}));
 let last = performance.now();
-window.addEventListener("resize", resize); resize();
+window.addEventListener("resize", resize); window.addEventListener("hashchange", resize); resize();
 
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const FREEZE = new URLSearchParams(location.search).get("t");
