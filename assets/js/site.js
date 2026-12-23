@@ -155,22 +155,37 @@
     function fit(){if(b.clientWidth)b.style.setProperty('--k',b.clientWidth/1400)}
     fit();if('ResizeObserver' in window)new ResizeObserver(fit).observe(b);else window.addEventListener('resize',fit);
   });
-  /* ---- Lations preview auto-scroll (main page) ---- */
+  /* ---- карточка Lations на главной: живой лендинг прокручивается в окне браузера ---- */
   var pv=document.querySelector('[data-scroll-preview]');
   if(pv){
     var src=C.media.lationsPreviewImage;if(src)pv.src=url(src);
-    function startPV(){
-      if(reduce)return;var box=pv.parentElement,ih=pv.getBoundingClientRect().height,bh=box.clientHeight;
-      if(!ih||ih<=bh)return;var D=ih-bh,n=Math.max(2,Math.round(D/(bh*0.8))),mv=1300,hd=1900,back=2200,tot=hd+n*(mv+hd)+back,fr=[],t=0,E='cubic-bezier(.45,0,.2,1)';
-      function add(y,e){fr.push({transform:'translateY('+(-y)+'px)',offset:t/tot,easing:e||'linear'})}
-      add(0,E);t=hd;add(0,E);
-      for(var i=1;i<=n;i++){t+=mv;add(D*i/n,'linear');t+=hd;add(D*i/n,E)}
-      t+=back;add(0,'linear');fr[fr.length-1].offset=1;
-      var a=pv.animate(fr,{duration:tot,iterations:Infinity});
-      if('IntersectionObserver' in window)new IntersectionObserver(function(es){es.forEach(function(e){e.isIntersecting?a.play():a.pause()})}).observe(box);
-    }
+    var wr=pv.parentElement,box=wr.parentElement,live=null,run=null,PW=1400,PH=8592;
+    /* остановки: [где стоит верх окна на странице шириной 1400, сколько стоим, мс] — на анимированных блоках дольше */
+    var STOPS=[[0,3200],[1495,4200],[2370,4200],[3180,3200],[4165,2200],[5085,3200],[5858,2600],[6608,2600],[7136,3400],[7663,1000]];
+    var sizeLive=function(){if(live){live.style.height=PH+'px';live.style.transform='scale('+box.clientWidth/PW+')'}};
+    var startPV=function(){
+      if(run){run.cancel();run=null}sizeLive();
+      var ih=pv.getBoundingClientRect().height,bh=box.clientHeight;if(reduce||!ih||ih<=bh)return;
+      var D=ih-bh,mv=1300,back=2200,E='cubic-bezier(.45,0,.2,1)',tot=back,t=0,fr=[];
+      STOPS.forEach(function(q,i){tot+=q[1]+(i?mv:0)});
+      function add(y,e){fr.push({transform:'translateY('+(-y)+'px)',offset:Math.min(1,t/tot),easing:e||'linear'})}
+      STOPS.forEach(function(q,i){var y=Math.min(D,q[0]*ih/PH);if(i)t+=mv;add(y);t+=q[1];add(y,E)});
+      t=tot;add(0);
+      run=wr.animate(fr,{duration:tot,iterations:Infinity});if(!seen)run.pause();
+    };
+    var seen=!('IntersectionObserver' in window);
+    var addLive=function(){
+      if(live||reduce||(navigator.connection&&navigator.connection.saveData)||!C.links.lationsSite)return;
+      live=document.createElement('iframe');live.tabIndex=-1;live.title='';live.setAttribute('aria-hidden','true');live.setAttribute('scrolling','no');
+      live.onload=function(){setTimeout(function(){live.classList.add('on')},900)};
+      live.src=url(C.links.lationsSite)+'#embed&preview';sizeLive();wr.appendChild(live);
+    };
+    if(!seen){
+      new IntersectionObserver(function(es){seen=es[es.length-1].isIntersecting;if(run)seen?run.play():run.pause()}).observe(box);
+      new IntersectionObserver(function(es,o){if(es[es.length-1].isIntersecting){addLive();o.disconnect()}},{rootMargin:'500px'}).observe(box);
+    }else addLive();
     if(pv.complete)startPV();else pv.addEventListener('load',startPV);
-    window.addEventListener('resize',debounce(function(){pv.getAnimations().forEach(function(x){x.cancel()});startPV()},200));
+    window.addEventListener('resize',debounce(startPV,200));
   }
   /* язык: ?lang=en в ссылке важнее сохранённого выбора, по умолчанию русский */
   var want=(/[?&]lang=(en|ru)\b/.exec(location.search)||[])[1];

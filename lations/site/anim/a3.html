@@ -122,7 +122,7 @@ const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function resize() {
   // the drawing keeps the common cell size; the box only shows a window of it
-  const dpr = Math.min(window.devicePixelRatio || 1, 2), sx = SX;
+  const dpr = SYM.dpr(), sx = SX;
   cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
   const tx = RIGHT ? cv.clientWidth - FW * sx : Math.max(TX0, cv.clientWidth - FW * sx), ty = TY0;
   ctx.setTransform(dpr * sx, 0, 0, dpr * sx, dpr * tx, dpr * ty);
