@@ -69,7 +69,8 @@
 
 /* ---------- база ---------- */
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--h-hdr) + var(--s-head))}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;scroll-padding-top:var(--s-head)}
+@media(min-width:1024px){html{scroll-padding-top:calc(var(--h-hdr) + var(--s-head))}}
 body{margin:0;font-family:Manrope,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#fff;font-weight:400;line-height:1.45;overflow-x:hidden;overflow-x:clip;-webkit-font-smoothing:antialiased}
 img,video{display:block;max-width:100%;height:auto}
 a{color:inherit;text-decoration:none}
@@ -84,7 +85,9 @@ h2,.bt{font-size:var(--t-h2);font-weight:600;line-height:1.15}
 @media(min-width:1024px){h1{font-weight:600}}
 
 /* ---------- шапка ---------- */
-.hdr{height:var(--h-hdr);background:#fff;position:sticky;top:0;z-index:40}
+/* до 1024 шапка уезжает вместе со страницей: навигация там в чёрном меню снизу; от 1024 шапка закреплена */
+.hdr{height:var(--h-hdr);background:#fff;position:relative;z-index:40}
+@media(min-width:1024px){.hdr{position:sticky;top:0}}
 .hdr .wrap{height:100%;display:flex;align-items:center;justify-content:space-between;gap:20px}
 .logo{font-size:var(--t-logo);font-weight:700;line-height:1}
 .nav{display:none;align-items:center;gap:var(--g-nav)}
@@ -124,6 +127,7 @@ a.disabled{opacity:.45;pointer-events:none}
 .hero{display:grid;justify-items:center;gap:16px;padding-top:16px}
 .hero .txt{display:contents}
 .hero h1{font-size:var(--t-hero);width:100%}
+@media(max-width:599px){.hero h1{text-align:center;max-width:340px;text-wrap:balance}}
 .hero h1 .reg{font-weight:500}
 .hero .portrait{order:1;width:100px;aspect-ratio:340/400;border-radius:var(--r-xl);overflow:hidden;background:var(--grey)}
 .hero .portrait img{width:100%;height:100%;object-fit:cover}
@@ -204,7 +208,8 @@ a.disabled{opacity:.45;pointer-events:none}
 
 /* ---------- нижняя плашка-навигация, M и T ---------- */
 .pill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:50;background:var(--ink);border-radius:var(--r-full);padding:3px;display:flex;gap:3px;box-shadow:0 4px 16px rgba(0,0,0,.18)}
-.pill a{position:relative;z-index:1;font-size:13px;font-weight:500;line-height:1.45;color:rgba(255,255,255,.6);padding:2px 6px;transition:color .2s}
+.pill a{position:relative;z-index:1;display:flex;align-items:center;height:24px;font-size:13px;font-weight:500;line-height:1;color:rgba(255,255,255,.6);padding:0 6px;transition:color .2s;white-space:nowrap}
+.pill a::before{content:"";position:absolute;inset:-10px -1px} /* зона нажатия больше самой кнопки */
 .pill a.on{color:var(--ink)}
 .pill .ind{position:absolute;left:0;top:3px;height:24px;border-radius:var(--r-full);background:#fff;transition:transform .3s,width .3s;width:0}
 .has-pill .foot{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
@@ -223,14 +228,14 @@ a.disabled{opacity:.45;pointer-events:none}
 @media(min-width:600px){.intro{padding-top:var(--s-head)}.sum.two{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-block)}}
 @media(min-width:1024px){.back{display:flex;width:fit-content}}
 .sk-head{display:grid;gap:4px}
-.sk-from{display:inline-flex;align-items:center;gap:3px;background:#EDF5FC;border-radius:var(--r-full);padding:2px 5px 2px 7px;width:fit-content;font-size:8px;font-weight:600}
+.sk-from{display:inline-flex;align-items:center;gap:3px;background:#EDF5FC;border-radius:var(--r-full);padding:2px 10px;width:fit-content;font-size:8px;font-weight:600}
 .sk-from img{height:15px;width:auto}
 .sk-from{line-height:1}
 .sk-from span{transform:translateY(-.06em)}
 .sk-title{display:flex;align-items:center;gap:var(--s-text)}
 .sk-title img{height:21px;width:auto;flex:none}
-@media(min-width:600px){.sk-head{gap:var(--s-text)}.sk-from{padding:4px 9px;font-size:14px;gap:5px}.sk-from img{height:26px}.sk-title img{height:32px}}
-@media(min-width:1280px){.sk-from{padding:5px 10px;font-size:18px}.sk-from img{height:36px}.sk-title{gap:20px}.sk-title img{height:40px}}
+@media(min-width:600px){.sk-head{gap:var(--s-text)}.sk-from{padding:4px 15px;font-size:14px;gap:5px}.sk-from img{height:26px}.sk-title img{height:32px}}
+@media(min-width:1280px){.sk-from{padding:5px 20px;font-size:18px}.sk-from img{height:36px}.sk-title{gap:20px}.sk-title img{height:40px}}
 
 .flow{display:flex;flex-direction:column;margin-top:var(--s-block)}
 .flow>.wrap+.wrap,.flow>.ov{margin-top:var(--s-grid)}

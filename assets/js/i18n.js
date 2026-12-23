@@ -193,7 +193,7 @@ window.I18N={
   "tk_ai": "AI pipelines",
   "tk_ab": "A/B testing",
   "tk_ds": "Design systems",
-  "hero_a": "Senior communication designer, ex-Skyeng.",
+  "hero_a": "Senior communication designer, ex-⁠Skyeng.",
   "hero_b": "For 7 years I’ve been making design work for business.",
   "t4_5521": "View projects",
   "t4_5523": "Get in touch",

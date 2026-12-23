@@ -101,6 +101,15 @@
     window.addEventListener('resize',debounce(function(){spy();moveInd()},100));
     if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){spy();moveInd()});
     spy();setTimeout(moveInd,50);window.addEventListener('load',function(){spy();moveInd()});
+  }else if(pill){
+    /* страницы кейсов: активны «Проекты», у подвала — «Контакты» */
+    var ft=document.getElementById('contacts');
+    var cspy=function(){if(Date.now()<lock)return;setActive(ft&&(ft.getBoundingClientRect().top<window.innerHeight*0.5||window.scrollY+window.innerHeight>=document.documentElement.scrollHeight-4)?'contacts':'projects')};
+    pill.querySelectorAll('a[href^="#"][data-nav]').forEach(function(a){a.addEventListener('click',function(){hold();setActive(a.getAttribute('data-nav'))})});
+    var craf;window.addEventListener('scroll',function(){cancelAnimationFrame(craf);craf=requestAnimationFrame(cspy)},{passive:true});
+    window.addEventListener('resize',debounce(function(){cspy();moveInd()},100));
+    if(document.fonts&&document.fonts.ready)document.fonts.ready.then(moveInd);
+    cspy();setTimeout(moveInd,50);window.addEventListener('load',function(){cspy();moveInd()});
   }
   /* ---- case tabs spy ---- */
   var tabs=[].slice.call(document.querySelectorAll('.tabs a'));
